@@ -25,8 +25,8 @@ namespace MyPlugin.Features.Products;
 /// - Require specific RoleSettings for certain operations (e.g., VendorId)
 /// - Extract required values from user context with proper error handling
 ///
-/// Routes are prefixed with /api/plugins/{name}/{version}/
-/// Example: GET /api/plugins/myplugin/v1/products
+/// Routes are prefixed with /api/plugins/{name}/ (no version: the host serves the active one)
+/// Example: GET /api/plugins/myplugin/products
 /// </summary>
 public static class ProductsEndpoints
 {

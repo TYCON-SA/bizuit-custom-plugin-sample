@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Tests can see internal types: see the comment on MeEndpoints.GetMe. -->
+    <!-- Tests can see internal types, such as HealthEndpoints.CheckHealth: see SkeletonTests. -->
     <InternalsVisibleTo Include="MyPlugin.Tests" />
   </ItemGroup>
 

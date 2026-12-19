@@ -1,18 +1,16 @@
 using Bizuit.Backend.Abstractions;
-using Bizuit.Backend.Core.Auth;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using MyPlugin.Features.Health;
-using MyPlugin.Features.Me;
 using Xunit;
 
 namespace MyPlugin.Tests;
 
 /// <summary>
-/// Tests for the SKELETON — the plugin entry class and the `/me` and `/health` endpoints.
+/// Tests for the SKELETON — the plugin entry class and the `/health` endpoint.
 ///
 /// 🔴 WHY THESE MATTER MORE THAN THE EXAMPLE TESTS. When you start a new plugin from this
 /// template you delete the example features (Items, Products, AuditLogs) and their tests, because
@@ -30,24 +28,6 @@ public class SkeletonTests
             .AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.key, v.value)))
             .Build();
 
-    private static BizuitUserContext TestUser(params string[] roles) => new()
-    {
-        Username = "jane.doe",
-        TenantId = "default",
-        IsAuthenticated = true,
-        Roles = roles.Length == 0 ? new List<string> { "Registered Users" } : roles.ToList()
-    };
-
-    private static HttpContext TestRequest()
-    {
-        var ctx = new DefaultHttpContext();
-        ctx.Request.Method = "GET";
-        ctx.Request.Path = "/api/me";
-        ctx.Request.Scheme = "https";
-        ctx.Request.Host = new HostString("example.invalid");
-        return ctx;
-    }
-
     // ── The class the Backend Host loads ────────────────────────────────────────────────────
 
     [Fact]
@@ -55,7 +35,7 @@ public class SkeletonTests
     {
         var info = new MyPluginPlugin().Info;
 
-        // The name is what builds the public route `/plugins/<name>/<version>/...`.
+        // The name is what builds the public route `/api/plugins/<name>/...` (no version in it).
         // If it drifts from plugin.json the host will not find the plugin, and the error only
         // shows up at install time — not at compile time.
         Assert.False(string.IsNullOrWhiteSpace(info.Name));
@@ -118,83 +98,6 @@ public class SkeletonTests
         new MyPluginPlugin().OnUnloading();
     }
 
-    // ── The `/me` endpoint, which is how you verify the plugin installed correctly ──────────
-
-    [Fact]
-    public void MeEndpoints_Map_registers_me()
-    {
-        var conventions = new Mock<IEndpointConventionBuilder>();
-        var endpoints = new Mock<IPluginEndpointBuilder>();
-        endpoints.Setup(e => e.MapGet(It.IsAny<string>(), It.IsAny<Delegate>()))
-                 .Returns(conventions.Object);
-
-        MeEndpoints.Map(endpoints.Object);
-
-        endpoints.Verify(e => e.MapGet("me", It.IsAny<Delegate>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task GetMe_returns_the_authenticated_user_and_its_roles()
-    {
-        var result = await MeEndpoints.GetMe(TestUser("Administrators", "Gestores"), TestRequest());
-
-        var body = BodyOf(result);
-        Assert.Equal("jane.doe", Read(body, "username"));
-        Assert.Equal(true, Read(body, "isAuthenticated"));
-        Assert.Equal(2, Read(body, "rolesCount"));
-    }
-
-    [Fact]
-    public async Task GetMe_answers_the_role_questions_according_to_the_roles_held()
-    {
-        var result = await MeEndpoints.GetMe(TestUser("Administrators"), TestRequest());
-
-        var checks = Read(BodyOf(result), "roleChecks")!;
-        Assert.Equal(true, Read(checks, "hasAdministrators"));
-        Assert.Equal(false, Read(checks, "hasGestores"));
-        // Holds one of the two, not both: `any` yes, `all` no.
-        Assert.Equal(true, Read(checks, "hasAnyAdmin"));
-        Assert.Equal(false, Read(checks, "hasAllAdmins"));
-    }
-
-    [Fact]
-    public async Task GetMe_lists_the_claims_of_the_principal_when_the_host_provides_one()
-    {
-        var user = TestUser();
-        user.Principal = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
-            new[] { new System.Security.Claims.Claim("sub", "jane.doe", null, "test-issuer") }, "test"));
-
-        var result = await MeEndpoints.GetMe(user, TestRequest());
-
-        var claims = ((System.Collections.IEnumerable)Read(BodyOf(result), "principalClaims")!).Cast<object>().ToList();
-        Assert.Single(claims);
-        Assert.Equal("sub", Read(claims[0], "type"));
-        Assert.Equal("test-issuer", Read(claims[0], "issuer"));
-    }
-
-    [Fact]
-    public async Task GetMe_includes_the_request_context()
-    {
-        var result = await MeEndpoints.GetMe(TestUser(), TestRequest());
-
-        var http = Read(BodyOf(result), "httpInfo")!;
-        Assert.Equal("GET", Read(http, "method"));
-        Assert.Equal("/api/me", Read(http, "path"));
-    }
-
-    [Fact]
-    public async Task GetMe_does_not_repeat_the_authorization_header_among_the_others()
-    {
-        var request = TestRequest();
-        request.Request.Headers.Authorization = "Bearer a-token-that-should-not-travel-twice";
-
-        var result = await MeEndpoints.GetMe(TestUser(), request);
-
-        var http = Read(BodyOf(result), "httpInfo")!;
-        var all = (IDictionary<string, string>)Read(http, "allHeaders")!;
-        Assert.DoesNotContain(all.Keys, k => k.Equals("Authorization", StringComparison.OrdinalIgnoreCase));
-    }
-
     // ── The `/health` endpoint, which the smoke test asks for after each installation ────────
 
     // Returns the host's own convention builder, as the host does: it keeps the authorization
@@ -249,6 +152,31 @@ public class SkeletonTests
         var fields = BodyOf(HealthEndpoints.CheckHealth()).GetType().GetProperties().Select(p => p.Name);
 
         Assert.Equal(new[] { "plugin", "status" }, fields.Order());
+    }
+
+    // ── Routes the skeleton must never map again ────────────────────────────────────────────
+
+    [Fact]
+    public void Plugin_does_not_map_a_me_route_that_would_hand_out_the_session_token()
+    {
+        // The template used to ship `GET /me`, which answered any signed-in user with the raw
+        // session token, the authorization header and every request header. Every product born
+        // from this template inherited it. Whatever a product needs to know about its user, it
+        // asks for it in its own feature, without the token.
+        var endpoints = new Mock<IPluginEndpointBuilder>();
+        endpoints.SetReturnsDefault<IEndpointConventionBuilder>(
+            new PluginEndpointConventionBuilder(Mock.Of<IEndpointConventionBuilder>()));
+
+        new MyPluginPlugin().ConfigureEndpoints(endpoints.Object);
+
+        var routes = endpoints.Invocations
+            .Select(i => i.Arguments.FirstOrDefault() as string)
+            .Where(r => r is not null)
+            .Select(r => r!.Trim('/'))
+            .ToList();
+        Assert.NotEmpty(routes);
+        Assert.DoesNotContain(routes, r => r.Equals("me", StringComparison.OrdinalIgnoreCase)
+            || r.StartsWith("me/", StringComparison.OrdinalIgnoreCase));
     }
 
     // The endpoint returns an anonymous type inside Ok(...): read it by reflection.

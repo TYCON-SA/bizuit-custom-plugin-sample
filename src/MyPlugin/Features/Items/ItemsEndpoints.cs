@@ -8,7 +8,7 @@ namespace MyPlugin.Features.Items;
 
 /// <summary>
 /// Minimal API endpoints for Items.
-/// Routes will be prefixed with /api/plugins/{name}/{version}/
+/// Routes will be prefixed with /api/plugins/{name}/ (no version: the host serves the active one)
 ///
 /// This example demonstrates how to access user information including:
 /// - Username, TenantId, Roles
