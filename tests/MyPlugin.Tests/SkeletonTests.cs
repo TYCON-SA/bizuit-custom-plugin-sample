@@ -5,13 +5,14 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using MyPlugin.Features.Health;
 using MyPlugin.Features.Me;
 using Xunit;
 
 namespace MyPlugin.Tests;
 
 /// <summary>
-/// Tests for the SKELETON — the plugin entry class and the `/me` endpoint.
+/// Tests for the SKELETON — the plugin entry class and the `/me` and `/health` endpoints.
 ///
 /// 🔴 WHY THESE MATTER MORE THAN THE EXAMPLE TESTS. When you start a new plugin from this
 /// template you delete the example features (Items, Products, AuditLogs) and their tests, because
@@ -192,6 +193,62 @@ public class SkeletonTests
         var http = Read(BodyOf(result), "httpInfo")!;
         var all = (IDictionary<string, string>)Read(http, "allHeaders")!;
         Assert.DoesNotContain(all.Keys, k => k.Equals("Authorization", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // ── The `/health` endpoint, which the smoke test asks for after each installation ────────
+
+    // Returns the host's own convention builder, as the host does: it keeps the authorization
+    // requirement in that object and not as endpoint metadata, so a generic double would lose it.
+    private static (Mock<IPluginEndpointBuilder> endpoints, PluginEndpointConventionBuilder route) HealthRoute()
+    {
+        var route = new PluginEndpointConventionBuilder(Mock.Of<IEndpointConventionBuilder>());
+        var endpoints = new Mock<IPluginEndpointBuilder>();
+        // Any other route, whatever its verb: the features a product adds must not break this test.
+        endpoints.SetReturnsDefault<IEndpointConventionBuilder>(
+            new PluginEndpointConventionBuilder(Mock.Of<IEndpointConventionBuilder>()));
+        endpoints.Setup(e => e.MapGet("health", It.IsAny<Delegate>())).Returns(route);
+        return (endpoints, route);
+    }
+
+    [Fact]
+    public void Plugin_registers_the_health_route_the_smoke_test_asks_for()
+    {
+        var (endpoints, _) = HealthRoute();
+
+        // Through the plugin class: a feature that exists but is not wired answers 404.
+        new MyPluginPlugin().ConfigureEndpoints(endpoints.Object);
+
+        endpoints.Verify(e => e.MapGet("health", It.IsAny<Delegate>()), Times.Once);
+    }
+
+    [Fact]
+    public void Health_does_not_ask_for_credentials_because_the_smoke_test_has_none()
+    {
+        var (endpoints, route) = HealthRoute();
+
+        HealthEndpoints.Map(endpoints.Object);
+
+        Assert.False(route.RequiresAuthorization);
+        Assert.True(string.IsNullOrEmpty(route.RequiredRoles));
+    }
+
+    [Fact]
+    public void CheckHealth_answers_200_and_names_the_plugin()
+    {
+        var result = HealthEndpoints.CheckHealth();
+
+        Assert.Equal(200, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Equal("healthy", Read(BodyOf(result), "status"));
+        Assert.Equal(new MyPluginPlugin().Info.Name, Read(BodyOf(result), "plugin"));
+    }
+
+    [Fact]
+    public void CheckHealth_does_not_expose_server_data()
+    {
+        // A public route: whoever asks only needs to know that the plugin is alive.
+        var fields = BodyOf(HealthEndpoints.CheckHealth()).GetType().GetProperties().Select(p => p.Name);
+
+        Assert.Equal(new[] { "plugin", "status" }, fields.Order());
     }
 
     // The endpoint returns an anonymous type inside Ok(...): read it by reflection.

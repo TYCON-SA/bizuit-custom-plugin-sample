@@ -117,7 +117,7 @@ function main() {
     } else {
         console.log('🧹 Removed:');
         for (const r of removed) console.log(`   - ${r}`);
-        console.log('✅ Only the skeleton is left (Me endpoint and SkeletonTests).');
+        console.log('✅ Only the skeleton is left (Me and Health endpoints, and SkeletonTests).');
     }
 }
 
