@@ -170,7 +170,8 @@ bizuit-custom-plugin-sample/
 │   │       ├── Items/                 # Feature ejemplo (CRUD público)
 │   │       ├── Products/              # Feature con autenticación
 │   │       ├── AuditLogs/             # Feature sin transacción
-│   │       └── Me/                    # Endpoint debug (info usuario)
+│   │       ├── Me/                    # Endpoint debug (info usuario)
+│   │       └── Health/                # Chequeo de vida (lo pide el control posterior a instalar)
 │   └── DevHost/                       # Servidor de desarrollo local
 │       ├── DevHost.csproj
 │       ├── Program.cs
@@ -231,7 +232,7 @@ El archivo `plugin.json` define la metadata del plugin:
 
 ## Features de Ejemplo
 
-Este template incluye 4 features que demuestran diferentes patrones:
+Este template incluye 5 features que demuestran diferentes patrones:
 
 | Feature    | Endpoints       | Autenticación      | Transacciones    |
 |------------|-----------------|--------------------| -----------------|
@@ -239,6 +240,10 @@ Este template incluye 4 features que demuestran diferentes patrones:
 | Products   | CRUD completo   | Protegido + Roles  | Automáticas      |
 | AuditLogs  | POST solamente  | Público            | Sin transacción  |
 | Me         | GET solamente   | Protegido + Roles  | N/A (solo lectura) |
+| Health     | GET solamente   | Público            | N/A (solo lectura) |
+
+`Me` y `Health` son parte del esqueleto: se quedan cuando se sacan los ejemplos. `GET /health` tiene que
+contestar 200 sin credenciales: la pide el control que corre después de cada instalación.
 
 ## Desarrollo Local (DevHost)
 
@@ -1091,6 +1096,9 @@ curl -X POST https://host/api/admin/plugins/{pluginId}/activate \
 Una vez activo:
 
 ```bash
+# Health (público): 200 = el plugin está sirviendo
+curl -i https://host/api/plugins/myplugin/health
+
 # Items (público)
 curl https://host/api/plugins/myplugin/items
 curl https://host/api/plugins/myplugin/items/1
@@ -1237,7 +1245,8 @@ bizuit-custom-plugin-sample/
 │   │       ├── Items/                 # Example feature (public CRUD)
 │   │       ├── Products/              # Feature with authentication
 │   │       ├── AuditLogs/             # Feature without transaction
-│   │       └── Me/                    # Debug endpoint (user info)
+│   │       ├── Me/                    # Debug endpoint (user info)
+│   │       └── Health/                # Liveness check (asked for after each installation)
 │   └── DevHost/                       # Local development server
 │       ├── DevHost.csproj
 │       ├── Program.cs
@@ -1298,7 +1307,7 @@ The `plugin.json` file defines the plugin metadata:
 
 ## Example Features
 
-This template includes 4 features demonstrating different patterns:
+This template includes 5 features demonstrating different patterns:
 
 | Feature    | Endpoints     | Authentication    | Transactions    |
 |------------|---------------|-------------------| ----------------|
@@ -1306,6 +1315,10 @@ This template includes 4 features demonstrating different patterns:
 | Products   | Full CRUD     | Protected + Roles | Automatic       |
 | AuditLogs  | POST only     | Public            | No transaction  |
 | Me         | GET only      | Protected + Roles | N/A (read only) |
+| Health     | GET only      | Public            | N/A (read only) |
+
+`Me` and `Health` belong to the skeleton: they stay when the examples are removed. `GET /health` must answer
+200 without credentials: the smoke test that runs after each installation asks for it.
 
 ## Local Development (DevHost)
 
@@ -2107,6 +2120,9 @@ curl -X POST https://host/api/admin/plugins/{pluginId}/activate \
 Once active:
 
 ```bash
+# Health (public): 200 = the plugin is serving
+curl -i https://host/api/plugins/myplugin/health
+
 # Items (public)
 curl https://host/api/plugins/myplugin/items
 curl https://host/api/plugins/myplugin/items/1
