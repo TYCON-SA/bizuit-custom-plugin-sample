@@ -170,7 +170,6 @@ bizuit-custom-plugin-sample/
 │   │       ├── Items/                 # Feature ejemplo (CRUD público)
 │   │       ├── Products/              # Feature con autenticación
 │   │       ├── AuditLogs/             # Feature sin transacción
-│   │       ├── Me/                    # Endpoint debug (info usuario)
 │   │       └── Health/                # Chequeo de vida (lo pide el control posterior a instalar)
 │   └── DevHost/                       # Servidor de desarrollo local
 │       ├── DevHost.csproj
@@ -239,10 +238,9 @@ Este template incluye 5 features que demuestran diferentes patrones:
 | Items      | CRUD completo   | Público            | Automáticas      |
 | Products   | CRUD completo   | Protegido + Roles  | Automáticas      |
 | AuditLogs  | POST solamente  | Público            | Sin transacción  |
-| Me         | GET solamente   | Protegido + Roles  | N/A (solo lectura) |
 | Health     | GET solamente   | Público            | N/A (solo lectura) |
 
-`Me` y `Health` son parte del esqueleto: se quedan cuando se sacan los ejemplos. `GET /health` tiene que
+`Health` es parte del esqueleto: se queda cuando se sacan los ejemplos. `GET /health` tiene que
 contestar 200 sin credenciales: la pide el control que corre después de cada instalación.
 
 ## Desarrollo Local (DevHost)
@@ -399,10 +397,6 @@ TOKEN="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImFkbWluIiwiYml6dWl0
 
 # Usar el token en requests
 curl http://localhost:5001/api/products \
-  -H "Authorization: Bearer $TOKEN"
-
-# El token contiene tus roles y roleSettings reales
-curl http://localhost:5001/api/me \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -1245,7 +1239,6 @@ bizuit-custom-plugin-sample/
 │   │       ├── Items/                 # Example feature (public CRUD)
 │   │       ├── Products/              # Feature with authentication
 │   │       ├── AuditLogs/             # Feature without transaction
-│   │       ├── Me/                    # Debug endpoint (user info)
 │   │       └── Health/                # Liveness check (asked for after each installation)
 │   └── DevHost/                       # Local development server
 │       ├── DevHost.csproj
@@ -1314,10 +1307,9 @@ This template includes 5 features demonstrating different patterns:
 | Items      | Full CRUD     | Public            | Automatic       |
 | Products   | Full CRUD     | Protected + Roles | Automatic       |
 | AuditLogs  | POST only     | Public            | No transaction  |
-| Me         | GET only      | Protected + Roles | N/A (read only) |
 | Health     | GET only      | Public            | N/A (read only) |
 
-`Me` and `Health` belong to the skeleton: they stay when the examples are removed. `GET /health` must answer
+`Health` belongs to the skeleton: it stays when the examples are removed. `GET /health` must answer
 200 without credentials: the smoke test that runs after each installation asks for it.
 
 ## Local Development (DevHost)
@@ -1474,10 +1466,6 @@ TOKEN="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImFkbWluIiwiYml6dWl0
 
 # Use the token in requests
 curl http://localhost:5001/api/products \
-  -H "Authorization: Bearer $TOKEN"
-
-# The token contains your actual roles and roleSettings
-curl http://localhost:5001/api/me \
   -H "Authorization: Bearer $TOKEN"
 ```
 

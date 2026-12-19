@@ -16,8 +16,8 @@ namespace MyPlugin.Features.AuditLogs;
 /// - High-performance endpoints where consistency is not critical
 /// - Audit logs that should persist even if the main operation fails
 ///
-/// Routes are prefixed with /api/plugins/{name}/{version}/
-/// Example: POST /api/plugins/myplugin/v1/audit-logs
+/// Routes are prefixed with /api/plugins/{name}/ (no version: the host serves the active one)
+/// Example: POST /api/plugins/myplugin/audit-logs
 /// </summary>
 public static class AuditLogsEndpoints
 {

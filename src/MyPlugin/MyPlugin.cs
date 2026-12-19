@@ -6,7 +6,6 @@ using MyPlugin.Features.Items;  // example-feature
 using MyPlugin.Features.Products;  // example-feature
 using MyPlugin.Features.AuditLogs;  // example-feature
 using MyPlugin.Features.Health;
-using MyPlugin.Features.Me;
 
 namespace MyPlugin;
 
@@ -86,10 +85,6 @@ public class MyPluginPlugin : IBackendPlugin
         // Feature: AuditLogs - [NoTransaction] endpoints  // example-feature
         // POST endpoints do NOT use transactions (fire-and-forget)  // example-feature
         AuditLogsEndpoints.Map(endpoints);  // example-feature
-
-        // Feature: Me - Debug endpoint for user context
-        // GET /me - returns ALL user information
-        MeEndpoints.Map(endpoints);
 
         // Feature: Health - Liveness check for the smoke test that runs after each installation
         // GET /health - anonymous. Keep it: without this route the installation ends in red
