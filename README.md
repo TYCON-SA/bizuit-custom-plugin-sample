@@ -231,7 +231,7 @@ El archivo `plugin.json` define la metadata del plugin:
 
 ## Features de Ejemplo
 
-Este template incluye 5 features que demuestran diferentes patrones:
+Este template incluye 4 features que demuestran diferentes patrones:
 
 | Feature    | Endpoints       | Autenticación      | Transacciones    |
 |------------|-----------------|--------------------| -----------------|
@@ -1300,7 +1300,7 @@ The `plugin.json` file defines the plugin metadata:
 
 ## Example Features
 
-This template includes 5 features demonstrating different patterns:
+This template includes 4 features demonstrating different patterns:
 
 | Feature    | Endpoints     | Authentication    | Transactions    |
 |------------|---------------|-------------------| ----------------|
