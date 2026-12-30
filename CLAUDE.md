@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a **Bizuit Backend Plugin** template - a .NET 9.0/10.0 plugin system for extending Bizuit Backend Host. Plugins are dynamically loaded DLLs that provide REST API endpoints with built-in authentication, automatic transactions, and SQL injection protection via `SafeQueryBuilder`.
+This is a **Bizuit Backend Plugin** template - a .NET 9.0/10.0 plugin system for extending Bizuit Backend Host. Plugins are dynamically loaded DLLs that provide REST API endpoints with built-in authentication and SQL injection protection via `SafeQueryBuilder`.
 
 **This is a TEMPLATE project** - when creating a new plugin:
 1. Copy this entire folder
@@ -44,7 +44,7 @@ All plugins implement `IBackendPlugin` and are loaded by the Backend Host at run
 1. **Load**: Host discovers plugin from ZIP package
 2. **Configure Services**: DI registration with connection string injection
 3. **Configure Endpoints**: Route registration with auth policies
-4. **Runtime**: Automatic transaction management per HTTP method
+4. **Runtime**: Host handles authentication and roles; transactions are up to each service
 5. **Unload**: Cleanup via `OnUnloading()` hook
 
 ### Feature-Based Organization
@@ -65,7 +65,7 @@ FeatureName/
 └── FeatureNameEndpoints.cs      # HTTP routes (Minimal APIs)
 ```
 
-**Key Pattern**: Features with automatic transactions use a Service layer. Features marked `[NoTransaction]` call repositories directly from endpoints.
+**Key Pattern**: Features with business logic, or with more than one write per operation, use a Service layer: that is where the transaction is opened. Features with a single write can call repositories directly from endpoints.
 
 **CRITICAL RULE - Orchestration Services:**
 Orchestration services (services that coordinate multiple features) **MUST call other Services, NOT Repositories directly**.
@@ -317,22 +317,32 @@ private static async Task<IResult> GetAll(FeatureService service, BizuitUserCont
 
 ### Transaction Management
 
-**Automatic transactions** are provided by Backend Host based on HTTP method:
+**There are no automatic transactions.** Every repository write opens its own connection and commits on its own, whatever the HTTP method. If the second write fails, the first one stays saved, even when the endpoint answers with an error.
 
-| Method | Transaction | Use Case |
-|--------|-------------|----------|
-| GET/HEAD/OPTIONS | No | Read-only operations |
-| POST/PUT/PATCH/DELETE | Yes | Data mutations |
-
-**Opt-out for special cases** using `.NoTransaction()`:
+**Two or more writes in one operation: wrap them in the service.**
 
 ```csharp
-// AuditLogs - fire-and-forget logging
-endpoints.MapPost("audit-logs", Create)
-    .NoTransaction();  // Must persist even if parent operation fails
+// using System.Transactions;
+using var scope = new TransactionScope(
+    TransactionScopeOption.Required,
+    new TransactionOptions
+    {
+        IsolationLevel = IsolationLevel.ReadCommitted,
+        Timeout = TransactionManager.DefaultTimeout
+    },
+    TransactionScopeAsyncFlowOption.Enabled);
+
+await _headerRepository.CreateAsync(header);
+await _detailRepository.CreateAsync(detail);
+
+scope.Complete();   // without this line, everything is rolled back
 ```
 
-Use `NoTransaction` for: logging/auditing, high-frequency writes, operations that shouldn't be rolled back.
+- HTTP calls, emails and any other external system go **outside** the scope.
+- Keep one connection open at a time inside the scope: two at once turn it into a distributed transaction.
+- With `BeginTransaction()`, only the commands that receive that connection **and** that transaction are covered. A regular `SafeRepository` method opens its own connection, so it is not.
+- Test it against a real SQL Server: make the last write fail and check that nothing was saved.
+- `.NoTransaction()` does not change what a repository saves.
 
 ## Development Commands
 
@@ -393,7 +403,7 @@ curl -X DELETE 'http://localhost:5001/api/products/1' -H 'Authorization: Bearer 
 real roles are loaded from the database.
 
 **Differences from the Backend Host**:
-- DevHost has **no automatic transactions** — test transactional behavior in the Backend Host.
+- Transactions are not a difference: neither one groups repository writes for you (see Transaction Management).
 - Everything else (token decryption, role/RoleSettings lookup against the Dashboard DB)
   mirrors production.
 
@@ -537,7 +547,7 @@ npm run new-feature
 This wizard prompts for:
 1. **Feature name** (PascalCase: Products, Orders, Customers)
 2. **Auth type** (public, protected, admin-only)
-3. **Transaction mode** (automatic or none)
+3. **Transaction mode** (creates the Service layer or not; it does **not** open a transaction)
 
 Generated files must be manually registered in `MyPlugin.cs`:
 
@@ -586,7 +596,7 @@ Upload via Backend Host Admin UI or API.
 - **Feature registration** in `MyPlugin.cs` is manual - script doesn't auto-register
 - **Connection strings** are injected via `IConfiguration.GetConnectionString("Default")`
 - **Endpoint routes** are auto-prefixed with `/api/plugins/{name}/` on the host (no version: the host serves the active one); the DevHost uses `/api/` only
-- **Service layer** is only needed for features using automatic transactions
+- **Service layer** is needed for business logic and for operations with more than one write
 
 ### Naming Conventions
 - **Features**: PascalCase folder names (Products, AuditLogs)

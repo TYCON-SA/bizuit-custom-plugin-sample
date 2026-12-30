@@ -235,8 +235,8 @@ Este template incluye 4 features que demuestran diferentes patrones:
 
 | Feature    | Endpoints       | Autenticación      | Transacciones    |
 |------------|-----------------|--------------------| -----------------|
-| Items      | CRUD completo   | Público            | Automáticas      |
-| Products   | CRUD completo   | Protegido + Roles  | Automáticas      |
+| Items      | CRUD completo   | Público            | Una escritura    |
+| Products   | CRUD completo   | Protegido + Roles  | Una escritura    |
 | AuditLogs  | POST solamente  | Público            | Sin transacción  |
 | Health     | GET solamente   | Público            | N/A (solo lectura) |
 
@@ -289,7 +289,6 @@ El servidor arranca en **http://localhost:5001** con Swagger UI en la raíz.
 - ✅ Hot reload con `npm run watch`
 - ✅ Connection string configurable
 - ✅ **Autenticación con JWT tokens reales** del Dashboard
-- ✅ Transacciones automáticas (POST/PUT/PATCH/DELETE con rollback automático en errores)
 - ✅ **[NUEVO]** Debug con VS Code (F5) con breakpoints funcionales
 - ✅ **[NUEVO]** Exception middleware con stack traces detallados en JSON
 - ✅ **[NUEVO]** SQL query logging (queries, parámetros, tiempos de ejecución)
@@ -617,8 +616,8 @@ npm run new-feature
    - Protegida (requiere login)
    - Solo Admin (requiere rol admin)
 3. **Manejo de transacciones:**
-   - Automáticas (POST/PUT/DELETE con transacción)
-   - Sin transacción (fire-and-forget, mejor performance)
+   - «Automatic»: crea la capa de servicio. No abre una transacción: ver [Transacciones](#transacciones)
+   - «No transaction»: sin capa de servicio, para features de una sola escritura
 
 ### Archivos Generados
 
@@ -960,39 +959,37 @@ private static async Task<IResult> Create(
 
 ## Transacciones
 
-### Comportamiento Automático
+**No hay transacciones automáticas.** Cada escritura de un repositorio abre su propia conexión y queda firme por su cuenta, sin importar el método HTTP. Si falla la segunda escritura, la primera queda guardada, aunque el endpoint responda con error.
 
-Por defecto, el Backend Host maneja transacciones automáticamente:
+### Operaciones con más de una escritura
 
-| Método HTTP | Transacción |
-|-------------|-------------|
-| GET         | No          |
-| HEAD        | No          |
-| OPTIONS     | No          |
-| POST        | Sí          |
-| PUT         | Sí          |
-| PATCH       | Sí          |
-| DELETE      | Sí          |
-
-**No necesitas hacer nada** - las transacciones se crean y commitean automáticamente. Si hay un error, se hace rollback.
-
-### Opt-Out: Sin Transacción
-
-Para casos especiales donde NO querés transacción (mejor performance):
+Envolvelas en el servicio:
 
 ```csharp
-public static void Map(IPluginEndpointBuilder endpoints)
-{
-    // Logging: fire-and-forget, debe persistir aunque falle otra cosa
-    endpoints.MapPost("audit-logs", Create)
-        .NoTransaction();
-}
+// using System.Transactions;
+using var scope = new TransactionScope(
+    TransactionScopeOption.Required,
+    new TransactionOptions
+    {
+        IsolationLevel = IsolationLevel.ReadCommitted,
+        Timeout = TransactionManager.DefaultTimeout
+    },
+    TransactionScopeAsyncFlowOption.Enabled);
+
+await _cabeceraRepository.CreateAsync(cabecera);
+await _detalleRepository.CreateAsync(detalle);
+
+scope.Complete();   // sin esta línea, se deshace todo
 ```
 
-**Casos de uso para `.NoTransaction()`:**
-- Logging/auditoría (debe persistir aunque falle la operación principal)
-- Operaciones de alta frecuencia (mejor performance)
-- Operaciones que no modifican datos críticos
+- Las llamadas HTTP, los mails y cualquier otro sistema externo van **afuera** del bloque.
+- Adentro, una sola conexión abierta por vez: dos a la vez la vuelven una transacción distribuida.
+- Con `BeginTransaction()` sólo quedan cubiertos los comandos que reciben esa conexión **y** esa transacción. Un método común de `SafeRepository` abre su propia conexión, así que queda afuera.
+- Probalo contra un SQL Server real: hacé fallar la última escritura y verificá que no quedó nada guardado.
+
+### `.NoTransaction()`
+
+No cambia lo que guarda un repositorio: con o sin esa marca, cada escritura queda firme por su cuenta.
 
 ## Tests Unitarios
 
@@ -1304,8 +1301,8 @@ This template includes 4 features demonstrating different patterns:
 
 | Feature    | Endpoints     | Authentication    | Transactions    |
 |------------|---------------|-------------------| ----------------|
-| Items      | Full CRUD     | Public            | Automatic       |
-| Products   | Full CRUD     | Protected + Roles | Automatic       |
+| Items      | Full CRUD     | Public            | Single write    |
+| Products   | Full CRUD     | Protected + Roles | Single write    |
 | AuditLogs  | POST only     | Public            | No transaction  |
 | Health     | GET only      | Public            | N/A (read only) |
 
@@ -1358,7 +1355,6 @@ The server starts at **http://localhost:5001** with Swagger UI at the root.
 - ✅ Hot reload with `npm run watch`
 - ✅ Configurable connection string
 - ✅ **Real JWT token authentication** from Dashboard
-- ✅ Automatic transactions (POST/PUT/PATCH/DELETE with automatic rollback on errors)
 - ✅ **[NEW]** Debug with VS Code (F5) with working breakpoints
 - ✅ **[NEW]** Exception middleware with detailed stack traces in JSON
 - ✅ **[NEW]** SQL query logging (queries, parameters, execution times)
@@ -1635,8 +1631,8 @@ npm run new-feature
    - Protected (requires login)
    - Admin only (requires admin role)
 3. **Transaction handling:**
-   - Automatic (POST/PUT/DELETE with transaction)
-   - No transaction (fire-and-forget, better performance)
+   - "Automatic": creates the service layer. It does not open a transaction: see [Transactions](#transactions)
+   - "No transaction": no service layer, for features with a single write
 
 ### Generated Files
 
@@ -1978,39 +1974,37 @@ private static async Task<IResult> Create(
 
 ## Transactions
 
-### Automatic Behavior
+**There are no automatic transactions.** Every repository write opens its own connection and commits on its own, whatever the HTTP method. If the second write fails, the first one stays saved, even when the endpoint answers with an error.
 
-By default, Backend Host handles transactions automatically:
+### Operations with more than one write
 
-| HTTP Method | Transaction |
-|-------------|-------------|
-| GET         | No          |
-| HEAD        | No          |
-| OPTIONS     | No          |
-| POST        | Yes         |
-| PUT         | Yes         |
-| PATCH       | Yes         |
-| DELETE      | Yes         |
-
-**You don't need to do anything** - transactions are created and committed automatically. If there's an error, rollback happens.
-
-### Opt-Out: No Transaction
-
-For special cases where you DON'T want a transaction (better performance):
+Wrap them in the service:
 
 ```csharp
-public static void Map(IPluginEndpointBuilder endpoints)
-{
-    // Logging: fire-and-forget, should persist even if something else fails
-    endpoints.MapPost("audit-logs", Create)
-        .NoTransaction();
-}
+// using System.Transactions;
+using var scope = new TransactionScope(
+    TransactionScopeOption.Required,
+    new TransactionOptions
+    {
+        IsolationLevel = IsolationLevel.ReadCommitted,
+        Timeout = TransactionManager.DefaultTimeout
+    },
+    TransactionScopeAsyncFlowOption.Enabled);
+
+await _headerRepository.CreateAsync(header);
+await _detailRepository.CreateAsync(detail);
+
+scope.Complete();   // without this line, everything is rolled back
 ```
 
-**Use cases for `.NoTransaction()`:**
-- Logging/auditing (should persist even if main operation fails)
-- High-frequency operations (better performance)
-- Operations that don't modify critical data
+- HTTP calls, emails and any other external system go **outside** the block.
+- Keep one connection open at a time inside it: two at once turn it into a distributed transaction.
+- With `BeginTransaction()`, only the commands that receive that connection **and** that transaction are covered. A regular `SafeRepository` method opens its own connection, so it is not.
+- Test it against a real SQL Server: make the last write fail and check that nothing was saved.
+
+### `.NoTransaction()`
+
+It does not change what a repository saves: with or without it, every write commits on its own.
 
 ## Unit Tests
 
